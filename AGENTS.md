@@ -66,7 +66,10 @@ docker-setup/
 ├── discord-bridge/compose.yml # Built locally (build: .)
 ├── seaweedfs/compose.yml      # SeaweedFS (chrislusf/seaweedfs)
 ├── downtify/compose.yml       # henriquesebastiao/downtify
-├── metube/compose.yml         # alexta69/metube
+├── metube/                    # alexta69/metube
+│   ├── compose.yml
+│   ├── metube-sonarr.py       # Files YouTube subscription downloads into Sonarr / tv-shows (user cron)
+│   └── README.md
 ├── koe/compose.yml            # wifsimster/koe-server (+ Postgres)
 ├── racontine/compose.yml      # wifsimster/racontine-server + racontine-web (+ Postgres)
 ├── solopilot/compose.yml      # wifsimster/solopilot
