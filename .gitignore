@@ -31,6 +31,8 @@
 !disk-cleanup.sh
 !disk-guard.sh
 !backup-watch.sh
+!metube/metube-sonarr.py
+!metube/README.md
 !digest/collect.py
 !digest/orbite.py
 !digest/template.html
