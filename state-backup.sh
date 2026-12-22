@@ -90,6 +90,19 @@ snapshot_sqlite birthday     /var/lib/docker/volumes/birthday-invitation_birthda
 snapshot_sqlite actual       /opt/docker/actual/data/server-files/account.sqlite
 snapshot_sqlite orbite       /var/lib/docker/volumes/orbite-data/_data/orbite.sqlite
 snapshot_sqlite liste-noel   /var/lib/docker/volumes/liste-noel-data/_data/liste-noel.db
+snapshot_sqlite aidex        /opt/docker/aidex/data/aidex.db
+snapshot_sqlite tribu        /opt/docker/tribu/data/tribu.sqlite
+snapshot_sqlite ntfy-auth    /var/lib/docker/volumes/ntfy_ntfy_auth/_data/auth.db
+snapshot_sqlite printcast    /var/lib/docker/volumes/printcast_printcast-data/_data/printcast.db
+snapshot_sqlite printcast-auth /var/lib/docker/volumes/printcast_printcast-data/_data/auth.db
+snapshot_sqlite beszel       /var/lib/docker/volumes/beszel_beszel_data/_data/data.db
+
+cp -a /var/lib/docker/volumes/n8n_n8n_data/_data/config "${STAGING}/sqlite/n8n-config.json" 2>/dev/null || \
+    warn "clé de chiffrement n8n introuvable."
+
+tar -czf "${STAGING}/sqlite/matter-server.tar.gz" \
+    -C /opt/docker/home-assistant/matter-server data 2>/dev/null || \
+    warn "tar de matter-server a échoué."
 
 if [ -d /opt/docker/actual/data/user-files ]; then
     tar -czf "${STAGING}/sqlite/actual-user-files.tar.gz" \

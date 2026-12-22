@@ -45,6 +45,7 @@ services:
       grampsweb_redis:
         condition: service_healthy
     environment:
+      GUNICORN_NUM_WORKERS: "3"
       GRAMPSWEB_TREE: "Gramps Web"
       GRAMPSWEB_CELERY_CONFIG__broker_url: "redis://grampsweb_redis:6379/0"
       GRAMPSWEB_CELERY_CONFIG__result_backend: "redis://grampsweb_redis:6379/0"
@@ -113,6 +114,8 @@ services:
       - ./grampsdb:/root/.gramps/grampsdb
       - ./media:/app/media
       - ./tmp:/tmp
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
     networks:
       backend:
 

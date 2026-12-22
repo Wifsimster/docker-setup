@@ -20,6 +20,7 @@ services:
       - TINYAUTH_APPS_PAPERLESS_IP_BYPASS=${CODEDEV_IP:-192.168.0.102}
     volumes:
       - ./users.txt:/users.txt:ro
+      - ./data:/data
     healthcheck:
       test: ["CMD", "tinyauth", "healthcheck"]
       interval: 30s

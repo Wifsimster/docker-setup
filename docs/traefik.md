@@ -152,6 +152,11 @@ Les timeouts de lecture et écriture sont configurés à **600 secondes**. Cela 
 
 Le dashboard Traefik est accessible sur `proxy.battistella.ovh`. Il offre une vue d'ensemble de tous les routeurs, services et middlewares actifs.
 
+L'API est aussi servie sur `http://traefik:8080/api` pour le widget Homepage, derrière un mot de passe :
+
+- `TRAEFIK_API_USERS` dans `traefik/.env`, au format `htpasswd -nB`, entre apostrophes pour que Compose n'interprète pas les `$`
+- `HOMEPAGE_VAR_TRAEFIK_USER` et `HOMEPAGE_VAR_TRAEFIK_PASSWORD` dans `homepage/.env`
+
 ## Logs
 
 Traefik journalise en format JSON :

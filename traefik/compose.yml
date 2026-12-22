@@ -8,7 +8,8 @@ services:
         security_opt:
             - no-new-privileges:true
         command:
-            - "--api.insecure=true"
+            - "--api.insecure=false"
+            - "--entrypoints.traefik.address=:8080"
             - "--api.dashboard=true"
 
             - "--log.level=WARN"
@@ -97,6 +98,12 @@ services:
             - "traefik.http.middlewares.secHeaders.headers.stsPreload=true"
             - "traefik.http.middlewares.secHeaders.headers.stsSeconds=31536000"
             - "traefik.http.routers.api.middlewares=secHeaders@docker,tinyauth@docker"
+
+            - "traefik.http.routers.api-lan.entrypoints=traefik"
+            - "traefik.http.routers.api-lan.rule=PathPrefix(`/api`)"
+            - "traefik.http.routers.api-lan.service=api@internal"
+            - "traefik.http.routers.api-lan.middlewares=api-lan-auth@docker"
+            - "traefik.http.middlewares.api-lan-auth.basicauth.users=${TRAEFIK_API_USERS}"
 
         networks:
             lan:
