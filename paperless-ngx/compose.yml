@@ -87,7 +87,7 @@ services:
 
   tika:
     container_name: paperless-tika
-    image: apache/tika:latest
+    image: apache/tika:3.4.0.0
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true

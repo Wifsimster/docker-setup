@@ -42,7 +42,7 @@ services:
       - "traefik.http.routers.umami.tls=true"
       - "traefik.http.routers.umami.tls.certresolver=letsencrypt"
       - "traefik.http.services.umami.loadBalancer.server.port=3000"
-      - "watchtower.enable=true"
+      - "com.centurylinklabs.watchtower.enable=true"
     networks:
       lan:
       backend:

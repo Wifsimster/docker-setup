@@ -235,6 +235,18 @@ cd /opt/docker/orbite && docker compose down
 docker run --rm -v orbite-data:/d -v $SQL:/s alpine \
   sh -c 'rm -f /d/orbite.sqlite-wal /d/orbite.sqlite-shm && cp /s/orbite.sqlite3 /d/orbite.sqlite && chown 65532:65532 /d/orbite.sqlite && chmod 600 /d/orbite.sqlite'
 docker compose up -d
+
+# n8n — clé de chiffrement, à remettre AVANT de démarrer n8n sur la base restaurée.
+# Sans elle, tous les identifiants enregistrés dans n8n sont illisibles.
+cd /opt/docker/n8n && docker compose stop n8n
+docker run --rm -v n8n_n8n_data:/d -v $SQL:/s alpine \
+  sh -c 'cp /s/n8n-config.json /d/config && chown 1000:1000 /d/config && chmod 600 /d/config'
+docker compose up -d
+
+# Matter — sans ces données, il faut ré-appairer tous les appareils Matter.
+cd /opt/docker/home-assistant && docker compose stop matter-server
+tar -xzf $SQL/matter-server.tar.gz -C matter-server/
+docker compose up -d
 ```
 
 Vérifier chaque base restaurée avant de redémarrer le service :
@@ -340,6 +352,8 @@ docker exec pg-backup sh /backup.sh
 | 14 bases PostgreSQL | `pg-backup` (quotidien) | local + NAS + hors site |
 | Vaultwarden (base, clé RSA, pièces jointes) | `state-backup.sh` | hors site |
 | Solopilot, zigbee.db, RSVP birthday, Orbite | `state-backup.sh` | hors site |
+| Aidex, Tribu, ntfy (comptes), Printcast, Beszel | `state-backup.sh` | hors site |
+| Clé de chiffrement n8n, données Matter | `state-backup.sh` | hors site |
 | Fichiers `.env` de tous les services | `state-backup.sh` (`configs.tar.gz`) | hors site |
 | Documents Paperless | `state-backup.sh` | NAS + hors site |
 | Photos Immich (388 Go) | `photos-backup.sh` (hebdo) | hors site |
