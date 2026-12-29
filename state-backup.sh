@@ -9,6 +9,7 @@ LOCAL_TARBALLS="/home/wifsimster/backups"
 DOCS_DIR="/mnt/media/documents"
 BIRTHDAY_SNAPSHOTS="/var/lib/docker/volumes/birthday-invitation_birthday_backups/_data"
 RACONTINE_UPLOADS="/opt/docker/racontine/uploads"
+MSGVAULT_DATA="/opt/docker/msgvault/data"
 NAS_PG_DIR="/mnt/media/data/backups/postgres"
 NAS_KEEP_DAYS=14
 
@@ -97,6 +98,12 @@ snapshot_sqlite printcast    /var/lib/docker/volumes/printcast_printcast-data/_d
 snapshot_sqlite printcast-auth /var/lib/docker/volumes/printcast_printcast-data/_data/auth.db
 snapshot_sqlite beszel       /var/lib/docker/volumes/beszel_beszel_data/_data/data.db
 
+MSGVAULT_PATHS=()
+if [ -d "${MSGVAULT_DATA}" ]; then
+    snapshot_sqlite msgvault "${MSGVAULT_DATA}/msgvault.db"
+    MSGVAULT_PATHS=("${MSGVAULT_DATA}")
+fi
+
 cp -a /var/lib/docker/volumes/n8n_n8n_data/_data/config "${STAGING}/sqlite/n8n-config.json" 2>/dev/null || \
     warn "clé de chiffrement n8n introuvable."
 
@@ -139,12 +146,19 @@ borg create \
     --noxattrs \
     --lock-wait 1800 \
     --exclude "${PG_DUMP_DIR}/immich_*.dump" \
+    --exclude "${MSGVAULT_DATA}/msgvault.db*" \
+    --exclude "${MSGVAULT_DATA}/vectors.db*" \
+    --exclude "${MSGVAULT_DATA}/analytics" \
+    --exclude "${MSGVAULT_DATA}/logs" \
+    --exclude "${MSGVAULT_DATA}/tmp" \
+    --exclude "${MSGVAULT_DATA}/.duckdb" \
     "::${ARCHIVE}" \
     "${STAGING}" \
     "${PG_DUMP_DIR}" \
     "${LOCAL_TARBALLS}" \
     "${BIRTHDAY_SNAPSHOTS}" \
     "${RACONTINE_UPLOADS}" \
+    "${MSGVAULT_PATHS[@]}" \
     "${DOCS_DIR}"
 log "Archive created."
 

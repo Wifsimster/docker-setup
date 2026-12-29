@@ -1,0 +1,102 @@
+name: msgvault
+
+services:
+  msgvault:
+    image: ghcr.io/kenn-io/msgvault:0.20.0@sha256:3d9b5c6a0576acc9332c9c3e83e69a10a4269bea2fd69f5b235fe894d1c0350e
+    container_name: msgvault
+    restart: unless-stopped
+    user: "10001:1001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      - TZ=Europe/Paris
+      - HOME=/data
+      - MSGVAULT_HOME=/data
+    volumes:
+      - ./data:/data
+      - /srv/mailsync/Maildir:/mailsync/Maildir:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO/dev/null http://127.0.0.1:8780/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 2m
+      start_interval: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 3G
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      api:
+      sortie:
+
+  relais:
+    image: ghcr.io/wifsimster/orbite:${ORBITE_IMAGE_TAG:?set ORBITE_IMAGE_TAG in .env}
+    container_name: orbite-relay
+    restart: unless-stopped
+    command: ["orbite-relay.js"]
+    user: "65532:65532"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      - TZ=Europe/Paris
+      - NODE_ENV=production
+      - RELAY_HOST=10.203.89.2
+      - RELAY_PORT=8787
+      - RELAY_TOKEN_SHA256=${RELAY_TOKEN_SHA256:?set RELAY_TOKEN_SHA256 in .env}
+      - MSGVAULT_URL=http://msgvault:8780
+      - MSGVAULT_API_KEY_FILE=/run/orbite-relay/msgvault-api-key
+    volumes:
+      - ./relay:/run/orbite-relay:ro
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://10.203.89.2:8787/api/v1/health').then(r=>process.exit(r.status===401?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      msgvault:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 192M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      api:
+      orbite-msgvault:
+        ipv4_address: 10.203.89.2
+
+networks:
+  api:
+    internal: true
+  sortie:
+  orbite-msgvault:
+    name: orbite-msgvault
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.203.89.0/29
+          gateway: 10.203.89.1
+          ip_range: 10.203.89.4/30

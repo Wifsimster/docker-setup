@@ -155,7 +155,8 @@ graph LR
 | 🌐 **Battistella.pro** | Site portfolio | `battistella.pro` |
 | 🎵 **Koe** | App musique karaoké | `koe.example.com` |
 | 🖨️ **Printcast** | Impression à distance | `printcast.example.com` |
-| 🪐 **Orbite** | Carte privée de l'entourage — derrière Tinyauth, mises à jour manuelles | `orbite.example.com` |
+| 🪐 **Orbite** | Carte privée de l'entourage — derrière Tinyauth, déployée au merge | `orbite.example.com` |
+| 📨 **msgvault** | Archive des messages lue par Orbite via un relais ([docs](docs/msgvault.md)) | interne |
 
 ---
 
