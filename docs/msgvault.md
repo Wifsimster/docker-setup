@@ -6,12 +6,14 @@ par un relais en lecture seule.
 
 ```
 orbite ──(orbite-msgvault, interne)──► orbite-relay ──(api, interne)──► msgvault ──(sortie)──► Gmail…
+téléphone ──HTTPS──► Traefik ──(lan)──► relais-receiver ──► relais/data/inbox ──(lecture seule)──► msgvault
 ```
 
 | Conteneur | Rôle | Réseaux |
 |---|---|---|
 | `msgvault` | archive et synchronisations, aucun port publié | `api`, `sortie` |
 | `orbite-relay` | liste blanche de routes en lecture, seul à détenir la clé msgvault avec msgvault lui-même | `api`, `orbite-msgvault` (`10.203.89.2`) |
+| `relais-receiver` | reçoit les SMS, MMS, appels, enregistrements et transcriptions de l'app Relais sur `relais.battistella.ovh` | `lan` |
 
 - Orbite n'est sur aucun réseau commun avec msgvault : il ne peut joindre que le relais.
 - `api` et `orbite-msgvault` sont internes : le relais n'a pas d'accès à Internet.
@@ -27,6 +29,8 @@ orbite ──(orbite-msgvault, interne)──► orbite-relay ──(api, intern
 |---|---|---|
 | `msgvault/data/` | `10001:1001`, 700 | base, pièces jointes, jetons des comptes, `config.toml` |
 | `msgvault/relay/msgvault-api-key` | `65532:65532`, 400 (dossier 500) | copie de `server.api_key` |
+| `msgvault/relais/data/` | `10002:10002`, 750 | `inbox` (lots XML, 14 jours), `oversized`, `recordings`, `transcripts` |
+| `msgvault/relais/secret/token` | `10002:10002`, 400 (dossier 500) | jeton de l'app Relais |
 | `msgvault/.env` | `root:root`, 600 | variables ci-dessous |
 
 | Variable | Valeur |
@@ -106,6 +110,34 @@ jusqu'au test de restauration.
 Beeper n'est pas repris : il exige Beeper Desktop sur la même machine. L'historique
 WhatsApp, Discord et LinkedIn reste lisible, mais n'avance plus.
 
+## Récepteur Relais
+
+L'app Android [relais](https://github.com/Wifsimster/relais) (dépôt privé) envoie chaque nuit
+les SMS, MMS et appels. msgvault les importe à 04:40 par la source `sms-relais`
+(`path = "/relais-inbox"`, montage en lecture seule).
+
+- **Image** : `localhost:5000/relais-receiver`, construite depuis le dépôt relais et poussée
+  dans le registre local. Commandes dans son `deploy/README.md`.
+- **Créer les dossiers et le jeton** (première installation) :
+
+  ```bash
+  cd /opt/docker/msgvault
+  install -d -m 750 -o 10002 -g 10002 relais/data relais/data/{inbox,oversized,recordings,transcripts}
+  install -d -m 500 -o 10002 -g 10002 relais/secret
+  (umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > relais/secret/token)
+  chown 10002:10002 relais/secret/token && chmod 400 relais/secret/token
+  docker compose up -d --wait relais-receiver
+  ```
+
+- **Saisir le jeton dans l'app** : `sudo cat /opt/docker/msgvault/relais/secret/token`. Cinq
+  jetons faux en 15 minutes bloquent l'adresse IP pendant 15 minutes.
+- **Changer le jeton** : recréer le fichier, puis `docker compose restart relais-receiver`.
+- **Importer sans attendre la nuit** :
+  `docker exec msgvault msgvault sync-synctech-sms sms-relais`. Un fichier de moins de
+  10 minutes est ignoré.
+- **Surveillance** : `/health` répond 503 `stale` si le téléphone n'a rien envoyé depuis 26 h.
+- Les enregistrements ne sont jamais supprimés : surveiller l'espace disque.
+
 ## Exploitation
 
 ```bash
@@ -125,7 +157,7 @@ docker logs orbite-relay --since 10m
 ## Sauvegarde
 
 `state-backup.sh` copie la base (`sqlite3 .backup` puis `quick_check`) et envoie hors site
-les pièces jointes, les jetons et `config.toml`. Ne sont pas sauvegardés, car
+les pièces jointes, les jetons, `config.toml` et `relais/`. Ne sont pas sauvegardés, car
 reconstructibles : `analytics/`, `vectors.db`, les journaux et les fichiers temporaires. La
 copie de la base occupe temporairement sa propre taille dans `/var/tmp`. Tant que
 `msgvault/data` n'existe pas, le script ne change pas de comportement.

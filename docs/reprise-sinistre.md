@@ -242,6 +242,7 @@ cd /opt/docker/msgvault && docker compose down
 mkdir -p data && cp -a /var/tmp/restore/opt/docker/msgvault/data/. data/
 rm -f data/msgvault.db-wal data/msgvault.db-shm
 cp $SQL/msgvault.sqlite3 data/msgvault.db
+cp -a /var/tmp/restore/opt/docker/msgvault/relais .
 chown -R 10001:1001 data && chmod 700 data && docker compose up -d --wait
 
 # n8n — clé de chiffrement, à remettre AVANT de démarrer n8n sur la base restaurée.
