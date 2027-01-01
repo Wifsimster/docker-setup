@@ -57,6 +57,10 @@ docker-setup/
 ├── copro-pilot/compose.yml    # Co-ownership app (+ Postgres)
 ├── the-box/compose.yml        # Game management app (+ Postgres, Redis)
 ├── unifi/compose.yml          # Network controller
+├── orbite/compose.yml         # Orbite (wifsimster/orbite) — needs the orbite-msgvault network, start msgvault first
+├── msgvault/                  # Message archive, read-only relay for Orbite, Relais phone backup receiver (docs/msgvault.md)
+│   ├── compose.yml
+│   └── mailsync-import.sh     # Hourly import of the work mail Maildir (root cron)
 ├── tinyauth/compose.yml       # tinyauth (steveiliop56/tinyauth:v5)
 ├── ntfy/compose.yml           # ntfy (binwiederhier/ntfy)
 ├── n8n/compose.yml            # n8n (+ Postgres)

@@ -236,6 +236,15 @@ docker run --rm -v orbite-data:/d -v $SQL:/s alpine \
   sh -c 'rm -f /d/orbite.sqlite-wal /d/orbite.sqlite-shm && cp /s/orbite.sqlite3 /d/orbite.sqlite && chown 65532:65532 /d/orbite.sqlite && chmod 600 /d/orbite.sqlite'
 docker compose up -d
 
+# msgvault — la base, puis les pièces jointes, jetons et config.toml (dossier complet dans
+# l'archive). À démarrer AVANT Orbite. relay/ et .env : voir docs/msgvault.md.
+cd /opt/docker/msgvault && docker compose down
+mkdir -p data && cp -a /var/tmp/restore/opt/docker/msgvault/data/. data/
+rm -f data/msgvault.db-wal data/msgvault.db-shm
+cp $SQL/msgvault.sqlite3 data/msgvault.db
+cp -a /var/tmp/restore/opt/docker/msgvault/relais .
+chown -R 10001:1001 data && chmod 700 data && docker compose up -d --wait
+
 # n8n — clé de chiffrement, à remettre AVANT de démarrer n8n sur la base restaurée.
 # Sans elle, tous les identifiants enregistrés dans n8n sont illisibles.
 cd /opt/docker/n8n && docker compose stop n8n
@@ -352,6 +361,7 @@ docker exec pg-backup sh /backup.sh
 | 14 bases PostgreSQL | `pg-backup` (quotidien) | local + NAS + hors site |
 | Vaultwarden (base, clé RSA, pièces jointes) | `state-backup.sh` | hors site |
 | Solopilot, zigbee.db, RSVP birthday, Orbite | `state-backup.sh` | hors site |
+| msgvault (base, pièces jointes, jetons, configuration) | `state-backup.sh` | hors site |
 | Aidex, Tribu, ntfy (comptes), Printcast, Beszel | `state-backup.sh` | hors site |
 | Clé de chiffrement n8n, données Matter | `state-backup.sh` | hors site |
 | Fichiers `.env` de tous les services | `state-backup.sh` (`configs.tar.gz`) | hors site |

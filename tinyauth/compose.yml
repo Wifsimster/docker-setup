@@ -16,8 +16,6 @@ services:
       - TINYAUTH_AUTH_TRUSTEDPROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       - TINYAUTH_UI_TITLE=Homelab
       - TINYAUTH_LOG_LEVEL=info
-      - TINYAUTH_APPS_ACTUAL_IP_BYPASS=${CODEDEV_IP:-192.168.0.102}
-      - TINYAUTH_APPS_PAPERLESS_IP_BYPASS=${CODEDEV_IP:-192.168.0.102}
     volumes:
       - ./users.txt:/users.txt:ro
       - ./data:/data

@@ -33,6 +33,7 @@
 !backup-watch.sh
 !metube/metube-sonarr.py
 !metube/README.md
+!msgvault/mailsync-import.sh
 !digest/collect.py
 !digest/orbite.py
 !digest/template.html

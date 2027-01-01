@@ -40,15 +40,20 @@ services:
 
       - "traefik.http.routers.orbite.rule=Host(`orbite.${DOMAIN}`)"
       - "traefik.http.routers.orbite.service=orbite"
-      - "traefik.http.routers.orbite.middlewares=orbite-auth@docker,secHeaders@docker,orbite-proxy@file"
+      - "traefik.http.routers.orbite.middlewares=orbite-ratelimit@docker,orbite-auth@docker,secHeaders@docker,orbite-proxy@file"
 
       - "traefik.http.services.orbite.loadBalancer.server.port=8080"
+
+      - "traefik.http.middlewares.orbite-ratelimit.ratelimit.average=300"
+      - "traefik.http.middlewares.orbite-ratelimit.ratelimit.period=1m"
+      - "traefik.http.middlewares.orbite-ratelimit.ratelimit.burst=100"
 
       - "traefik.http.middlewares.orbite-auth.forwardauth.address=http://tinyauth:3000/api/auth/traefik"
       - "traefik.http.middlewares.orbite-auth.forwardauth.authResponseHeaders=Remote-User"
 
     networks:
       lan:
+      orbite-msgvault:
 
 volumes:
   orbite-data:
@@ -56,4 +61,6 @@ volumes:
 
 networks:
   lan:
+    external: true
+  orbite-msgvault:
     external: true
