@@ -2,6 +2,7 @@
 import concurrent.futures
 import datetime
 import fcntl
+import html
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -110,6 +112,283 @@ def match(title, minutes, date, series, episodes):
     return [], ""
 
 
+YT_HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36",
+              "Accept-Language": "fr-FR,fr;q=0.9", "Cookie": "SOCS=CAI"}
+
+
+def fetch(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=YT_HEADERS), timeout=30) as r:
+        return r.read()
+
+
+def save(url, dest):
+    data = fetch(url)
+    tmp = dest.with_name(dest.name + ".part")
+    tmp.write_bytes(data)
+    tmp.rename(dest)
+
+
+def tags(video):
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=comment,purl,title",
+                        "-of", "json", str(video)],
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+    return json.loads(r.stdout or "{}").get("format", {}).get("tags", {})
+
+
+def youtube_id(video):
+    t = tags(video)
+    m = re.search(r"(?:v=|youtu\.be/|/shorts/)([\w-]{11})", f"{t.get('comment', '')} {t.get('purl', '')}")
+    return m.group(1) if m else None
+
+
+PLEX = "http://127.0.0.1:32400"
+PLEX_TV = ("/mnt/media/tv-shows/", "/data/tv/")
+PENDING = CONFIG / "plex-titles.json"
+PENDING_DAYS = 3
+CHANNELS = CONFIG / "channels.json"
+ABOUT_REFRESH_HOURS = 24
+
+
+def load_channels():
+    data = json.loads(CHANNELS.read_text()) if CHANNELS.exists() else {}
+    return {k: v if isinstance(v, dict) else {"about": v} for k, v in data.items()}
+
+
+def save_channels(channels):
+    tmp = CHANNELS.with_name(CHANNELS.name + ".part")
+    tmp.write_text(json.dumps(channels, ensure_ascii=False, indent=1))
+    tmp.rename(CHANNELS)
+
+
+def channel_id(vid):
+    page = fetch(f"https://www.youtube.com/watch?v={vid}").decode("utf-8", "replace")
+    return re.search(r'"channelId":"(UC[\w-]{22})"', page).group(1)
+
+
+def channel_page(cid):
+    return fetch(f"https://www.youtube.com/channel/{cid}").decode("utf-8", "replace")
+
+
+def channel_images(page):
+    avatar = re.search(r'<meta property="og:image" content="([^"]+)"', page)
+    banner = re.search(r'"banner":\{"imageBannerViewModel":\{"image":\{"sources":\[(.*?)\]', page)
+    banner = re.findall(r'"url":"([^"]+)"', banner.group(1)) if banner else []
+    return (avatar.group(1) if avatar else None), (banner[-1] if banner else None)
+
+
+def sync_image(url, dests):
+    data, changed = fetch(url), False
+    for dest in dests:
+        if dest.exists() and dest.read_bytes() == data:
+            continue
+        tmp = dest.with_name(dest.name + ".part")
+        tmp.write_bytes(data)
+        tmp.rename(dest)
+        changed = True
+    return changed
+
+
+def channel_about(page):
+    about = re.search(r'<meta property="og:description" content="([^"]*)"', page)
+    return html.unescape(about.group(1)).strip() if about else None
+
+
+def set_summary(section, show, about, name):
+    meta = plex(f"/library/metadata/{show}").get("Metadata", [{}])[0]
+    if meta.get("summary", "").strip() != about:
+        plex(f"/library/sections/{section}/all", "PUT", type=2, id=show,
+             **{"summary.value": about, "summary.locked": 1})
+        log(f"ABOUT {name}: channel description set")
+
+
+def set_name(section, show, name):
+    meta = plex(f"/library/metadata/{show}").get("Metadata", [{}])[0]
+    if any(f.get("name") == "title" and f.get("locked") for f in meta.get("Field", [])):
+        return
+    plex(f"/library/sections/{section}/all", "PUT", type=2, id=show,
+         **{"title.value": name, "title.locked": 1, "titleSort.value": name, "titleSort.locked": 1})
+    log(f"NAME  {name}: show name set (was {meta.get('title')})")
+
+
+def plex(endpoint, method="GET", **params):
+    token = (CONFIG / "plex-token").read_text().strip()
+    url = f"{PLEX}{endpoint}?{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(url, method=method,
+                                 headers={"X-Plex-Token": token, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        body = r.read()
+    return json.loads(body).get("MediaContainer", {}) if body.strip().startswith(b"{") else {}
+
+
+def plex_section():
+    for d in plex("/library/sections").get("Directory", []):
+        if any(l["path"].rstrip("/") + "/" == PLEX_TV[1] for l in d.get("Location", [])):
+            return d["key"]
+    raise RuntimeError(f"no Plex library for {PLEX_TV[1]}")
+
+
+def queue_title(target, title):
+    pending = json.loads(PENDING.read_text()) if PENDING.exists() else {}
+    pending[str(target)] = {"title": title, "since": time.time()}
+    PENDING.write_text(json.dumps(pending, ensure_ascii=False, indent=1))
+    try:
+        folder = PLEX_TV[1] + str(target.parent.parent)[len(PLEX_TV[0]):]
+        plex(f"/library/sections/{plex_section()}/refresh", path=folder)
+    except Exception as e:
+        log(f"WARN  Plex scan request failed: {e!r}")
+
+
+def apply_titles():
+    if not PENDING.exists() or not (CONFIG / "plex-token").exists():
+        return
+    pending = json.loads(PENDING.read_text())
+    if not pending:
+        return
+    section = plex_section()
+    recent = plex(f"/library/sections/{section}/all", type=4, sort="addedAt:desc",
+                  **{"X-Plex-Container-Start": 0, "X-Plex-Container-Size": 500}).get("Metadata", [])
+    by_file = {p.get("file"): ep for ep in recent for m in ep.get("Media", []) for p in m.get("Part", [])}
+    unmatched, described = set(), set()
+    channels = load_channels()
+    for path, item in list(pending.items()):
+        target = Path(path)
+        ep = by_file.get(PLEX_TV[1] + path[len(PLEX_TV[0]):])
+        if not ep:
+            if not target.exists() or time.time() - item["since"] > PENDING_DAYS * 86400:
+                log(f"WARN  {target.name}: not found in Plex, title not set")
+                del pending[path]
+            continue
+        show = ep["grandparentRatingKey"]
+        if show in unmatched:
+            continue
+        guid = plex(f"/library/metadata/{show}").get("Metadata", [{}])[0].get("guid", "")
+        if not guid.startswith(("local://", "tv.plex.agents.none://")):
+            plex(f"/library/metadata/{show}/unmatch", "PUT")
+            plex(f"/library/metadata/{show}/refresh", "PUT", force=1)
+            log(f"MATCH {target.parent.parent.name}: removed Plex match {guid}")
+            unmatched.add(show)
+            continue
+        if show not in described:
+            set_name(section, show, target.parent.parent.name)
+            entry = channels.get(str(target.parent.parent))
+            if entry:
+                entry["plex"] = show
+                if entry.get("about"):
+                    set_summary(section, show, entry["about"], target.parent.parent.name)
+            described.add(show)
+        if ep.get("title") != item["title"]:
+            plex(f"/library/sections/{section}/all", "PUT", type=4, id=ep["ratingKey"],
+                 **{"title.value": item["title"], "title.locked": 1})
+            log(f"TITLE {target.parent.parent.name}: {item['title']}")
+        del pending[path]
+    PENDING.write_text(json.dumps(pending, ensure_ascii=False, indent=1))
+    if described:
+        save_channels(channels)
+
+
+def find_show(section, show_dir):
+    prefix = PLEX_TV[1] + str(show_dir)[len(PLEX_TV[0]):] + "/"
+    in_dir = lambda ep: any(p.get("file", "").startswith(prefix)
+                            for m in ep.get("Media", []) for p in m.get("Part", []))
+    for s in plex(f"/library/sections/{section}/all", type=2, title=show_dir.name).get("Metadata", []):
+        if any(map(in_dir, plex(f"/library/metadata/{s['ratingKey']}/allLeaves").get("Metadata", []))):
+            return s["ratingKey"]
+    recent = plex(f"/library/sections/{section}/all", type=4, sort="addedAt:desc",
+                  **{"X-Plex-Container-Start": 0, "X-Plex-Container-Size": 2000}).get("Metadata", [])
+    return next((ep["grandparentRatingKey"] for ep in recent if in_dir(ep)), None)
+
+
+def refresh_channels():
+    channels = load_channels()
+    if not channels or not (CONFIG / "plex-token").exists():
+        return
+    section, now, changed = plex_section(), time.time(), False
+    for folder, entry in list(channels.items()):
+        show_dir = Path(folder)
+        if not show_dir.is_dir():
+            del channels[folder]
+            changed = True
+            continue
+        if now - entry.get("checked", 0) < ABOUT_REFRESH_HOURS * 3600:
+            continue
+        entry["checked"], changed = now, True
+        try:
+            if not entry.get("cid"):
+                vid = next(filter(None, map(youtube_id, sorted(show_dir.glob("Season */*.mp4")))), None)
+                if not vid:
+                    raise RuntimeError("no YouTube id in any episode")
+                entry["cid"] = channel_id(vid)
+            page = channel_page(entry["cid"])
+            about = channel_about(page)
+            images = False
+            avatar, banner = channel_images(page)
+            if about is None and not avatar:
+                raise RuntimeError("unreadable channel page")
+            try:
+                if avatar:
+                    seasons = [d / "poster.jpg" for d in sorted(show_dir.glob("Season *")) if d.is_dir()]
+                    images |= sync_image(avatar, [show_dir / "poster.jpg"] + seasons)
+                if banner:
+                    images |= sync_image(banner, [show_dir / "fanart.jpg"])
+            except Exception as e:
+                log(f"WARN  {show_dir.name}: channel artwork: {e!r}")
+            if about is not None and about != entry.get("about"):
+                if entry.get("about") is not None:
+                    log(f"ABOUT {show_dir.name}: description changed on YouTube")
+                entry["about"] = about
+            show = entry.get("plex")
+            try:
+                if show:
+                    plex(f"/library/metadata/{show}")
+            except urllib.error.HTTPError:
+                show = None
+            show = show or find_show(section, show_dir)
+            if show:
+                entry["plex"] = show
+                if about:
+                    set_summary(section, show, about, show_dir.name)
+                if images:
+                    plex(f"/library/metadata/{show}/refresh", "PUT", force=1)
+                    log(f"IMAGE {show_dir.name}: channel avatar/banner updated")
+        except Exception as e:
+            log(f"WARN  {show_dir.name}: channel refresh: {e!r}")
+    if changed:
+        save_channels(channels)
+
+
+def artwork(video, target):
+    vid = youtube_id(video)
+    if not vid:
+        log(f"WARN  {video.name}: no YouTube id in file, no artwork")
+        return
+    for q in ("maxresdefault", "sddefault", "hqdefault"):
+        try:
+            save(f"https://i.ytimg.com/vi/{vid}/{q}.jpg", target.with_suffix(".jpg"))
+            break
+        except OSError:
+            continue
+    show_dir, season_dir = target.parent.parent, target.parent
+    channels = load_channels()
+    if ((show_dir / "poster.jpg").exists() and (season_dir / "poster.jpg").exists()
+            and channels.get(str(show_dir), {}).get("cid")):
+        return
+    cid = channel_id(vid)
+    page = channel_page(cid)
+    avatar, banner = channel_images(page)
+    entry = channels.setdefault(str(show_dir), {})
+    entry["cid"] = cid
+    about = channel_about(page)
+    if about is not None:
+        entry["about"], entry["checked"] = about, time.time()
+    save_channels(channels)
+    if avatar:
+        for d in (show_dir, season_dir):
+            if not (d / "poster.jpg").exists():
+                save(avatar, d / "poster.jpg")
+    if banner and not (show_dir / "fanart.jpg").exists():
+        save(banner, show_dir / "fanart.jpg")
+
+
 def file_by_date(show, video):
     info = probe_video(video)
     if not info or not info[2]:
@@ -123,7 +402,13 @@ def file_by_date(show, video):
     log(f"MATCH {video.name} -> {target}")
     if not DRY:
         target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            artwork(video, target)
+        except Exception as e:
+            log(f"WARN  {video.name}: artwork failed: {e!r}")
+        title = tags(video).get("title") or video.stem
         video.rename(target)
+        queue_title(target, title)
         tidy(video)
         log(f"DONE  {show} {date}")
     return True
@@ -192,6 +477,15 @@ def main():
     metube = find("MeTube", 8081)
     history = json.loads(http(metube + "/history"))
     retry_failed(metube, history)
+    if not DRY:
+        try:
+            apply_titles()
+        except Exception as e:
+            log(f"WARN  Plex titles: {e!r}")
+        try:
+            refresh_channels()
+        except Exception as e:
+            log(f"WARN  channel descriptions: {e!r}")
     if not videos:
         return 0
 
