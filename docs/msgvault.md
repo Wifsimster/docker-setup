@@ -6,6 +6,7 @@ par un relais en lecture seule.
 
 ```
 orbite ──(orbite-msgvault, interne)──► orbite-relay ──(api, interne)──► msgvault ──(sortie)──► Gmail…
+msgvault ──(api, interne)──► msgvault-embed
 téléphone ──HTTPS──► Traefik ──(lan)──► relais-receiver ──► relais/data/inbox ──(lecture seule)──► msgvault
 ```
 
@@ -13,6 +14,7 @@ téléphone ──HTTPS──► Traefik ──(lan)──► relais-receiver �
 |---|---|---|
 | `msgvault` | archive et synchronisations, aucun port publié | `api`, `sortie` |
 | `orbite-relay` | liste blanche de routes en lecture, seul à détenir la clé msgvault avec msgvault lui-même | `api`, `orbite-msgvault` (`10.203.89.2`) |
+| `msgvault-embed` | calcule les vecteurs de la recherche par le sens (projet `msgvault-embed/`) | `api` |
 | `relais-receiver` | reçoit les SMS, MMS, appels, enregistrements et transcriptions de l'app Relais sur `relais.battistella.ovh` | `lan` |
 
 - Orbite n'est sur aucun réseau commun avec msgvault : il ne peut joindre que le relais.
@@ -110,6 +112,54 @@ jusqu'au test de restauration.
 Beeper n'est pas repris : il exige Beeper Desktop sur la même machine. L'historique
 WhatsApp, Discord et LinkedIn reste lisible, mais n'avance plus.
 
+## Recherche par le sens
+
+`msgvault-embed` calcule les vecteurs des messages avec le modèle
+`intfloat/multilingual-e5-small`. msgvault l'appelle après chaque synchronisation et à chaque
+recherche `--mode vector` ou `hybrid`. S'il est arrêté, les messages sont toujours archivés et
+la recherche par mots-clés fonctionne ; les vecteurs manquants sont calculés plus tard.
+
+- **Modèle figé** : révision `614241f622f53c4eeff9890bdc4f31cfecc418b3`. Un autre modèle rend
+  l'index existant inutilisable et impose de tout recalculer.
+- **Aucun port publié, aucun accès à Internet** : le modèle est téléchargé à l'installation dans
+  `msgvault-embed/model/` (465 Mo, non versionné, non sauvegardé).
+- **Mémoire** : environ 1,7 Go, plafond 2,5 Go.
+- **Démarrer `msgvault` avant** : c'est lui qui crée le réseau `msgvault_api`. Arrêter
+  `msgvault-embed` avant un `docker compose down` de msgvault, sinon le réseau ne peut pas être
+  supprimé.
+
+Installation :
+
+```bash
+mkdir -p /opt/docker/msgvault-embed/model/{onnx,1_Pooling} && cd /opt/docker/msgvault-embed/model
+U=https://huggingface.co/intfloat/multilingual-e5-small/resolve/614241f622f53c4eeff9890bdc4f31cfecc418b3
+for f in onnx/model.onnx tokenizer.json tokenizer_config.json config.json 1_Pooling/config.json sentence_bert_config.json; do
+  curl -fsSL --retry 3 -o "$f" "$U/$f"
+done
+sha256sum -c <<'SUMS'
+ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665  onnx/model.onnx
+0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39  tokenizer.json
+SUMS
+chmod -R a+rX .
+cd .. && docker compose up -d --wait
+```
+
+Dans `msgvault/data/config.toml`, puis `docker compose restart msgvault` :
+
+```toml
+[vector.embeddings]
+endpoint = "http://msgvault-embed:8080/v1"
+model = "intfloat/multilingual-e5-small"
+dimension = 384
+```
+
+Rattraper les messages en retard, puis vérifier :
+
+```bash
+docker exec msgvault msgvault embeddings build --yes
+docker exec msgvault msgvault search "rendez-vous chez le dentiste" --mode vector -n 5
+```
+
 ## Récepteur Relais
 
 L'app Android [relais](https://github.com/Wifsimster/relais) (dépôt privé) envoie chaque nuit
@@ -161,5 +211,9 @@ les pièces jointes, les jetons, `config.toml` et `relais/`. Ne sont pas sauvega
 reconstructibles : `analytics/`, `vectors.db`, les journaux et les fichiers temporaires. La
 copie de la base occupe temporairement sa propre taille dans `/var/tmp`. Tant que
 `msgvault/data` n'existe pas, le script ne change pas de comportement.
+
+Après une restauration, l'index de la recherche par le sens est à recalculer en entier :
+`docker exec msgvault msgvault embeddings build --full-rebuild --yes`. Le premier calcul
+(200 000 messages) avait pris un peu plus de trois heures.
 
 Restauration : [reprise-sinistre.md](reprise-sinistre.md), §4.2 bis.

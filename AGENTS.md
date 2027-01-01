@@ -61,6 +61,7 @@ docker-setup/
 ├── msgvault/                  # Message archive, read-only relay for Orbite, Relais phone backup receiver (docs/msgvault.md)
 │   ├── compose.yml
 │   └── mailsync-import.sh     # Hourly import of the work mail Maildir (root cron)
+├── msgvault-embed/compose.yml # Embeddings for msgvault semantic search — needs the msgvault_api network, start msgvault first
 ├── tinyauth/compose.yml       # tinyauth (steveiliop56/tinyauth:v5)
 ├── ntfy/compose.yml           # ntfy (binwiederhier/ntfy)
 ├── n8n/compose.yml            # n8n (+ Postgres)

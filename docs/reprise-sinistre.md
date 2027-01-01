@@ -366,6 +366,7 @@ docker exec pg-backup sh /backup.sh
 | Clé de chiffrement n8n, données Matter | `state-backup.sh` | hors site |
 | Fichiers `.env` de tous les services | `state-backup.sh` (`configs.tar.gz`) | hors site |
 | Documents Paperless | `state-backup.sh` | NAS + hors site |
+| Documents Copro-Pilot (SeaweedFS, miroir `/var/backups/s3-mirror`) | `state-backup.sh` | hors site |
 | Photos Immich (388 Go) | `photos-backup.sh` (hebdo) | hors site |
 | Config Home Assistant | `ha-config-backup.sh` (hebdo) | NAS + hors site |
 | Gramps | `gramps-backup.sh` (hebdo) | NAS + hors site |

@@ -11,6 +11,8 @@ BIRTHDAY_SNAPSHOTS="/var/lib/docker/volumes/birthday-invitation_birthday_backups
 RACONTINE_UPLOADS="/opt/docker/racontine/uploads"
 MSGVAULT_DATA="/opt/docker/msgvault/data"
 RELAIS_DIR="/opt/docker/msgvault/relais"
+S3_MIRROR="/var/backups/s3-mirror"
+RCLONE_IMAGE="rclone/rclone:1.68.2"
 NAS_PG_DIR="/mnt/media/data/backups/postgres"
 NAS_KEEP_DAYS=14
 
@@ -129,6 +131,32 @@ if [ -d /opt/docker/vaultwarden/data/attachments ]; then
         warn "tar des attachments vaultwarden a échoué."
 fi
 
+FAILED_STEP="miroir des buckets S3"
+mirror_bucket() {
+    local bucket="$1" envfile="$2" ak sk
+    ak="$(grep -E '^S3_ACCESS_KEY_ID=' "${envfile}" 2>/dev/null | cut -d= -f2-)"
+    sk="$(grep -E '^S3_SECRET_ACCESS_KEY=' "${envfile}" 2>/dev/null | cut -d= -f2-)"
+    if [ -z "${ak}" ] || [ -z "${sk}" ]; then
+        warn "S3 ${bucket}: identifiants introuvables dans ${envfile} — ignoré."
+        return 0
+    fi
+    mkdir -p "${S3_MIRROR}/${bucket}"
+    if docker run --rm --network lan \
+        -e RCLONE_CONFIG_SW_TYPE=s3 \
+        -e RCLONE_CONFIG_SW_PROVIDER=SeaweedFS \
+        -e RCLONE_CONFIG_SW_ENDPOINT=http://seaweedfs:8333 \
+        -e RCLONE_CONFIG_SW_ACCESS_KEY_ID="${ak}" \
+        -e RCLONE_CONFIG_SW_SECRET_ACCESS_KEY="${sk}" \
+        -e RCLONE_CONFIG_SW_FORCE_PATH_STYLE=true \
+        -v "${S3_MIRROR}:/data" "${RCLONE_IMAGE}" \
+        sync "sw:${bucket}" "/data/${bucket}" --stats-one-line -q; then
+        log "  S3 ${bucket}: $(find "${S3_MIRROR}/${bucket}" -type f | wc -l) objets, $(du -sh "${S3_MIRROR}/${bucket}" | cut -f1)"
+    else
+        warn "S3 ${bucket}: rclone sync a échoué."
+    fi
+}
+mirror_bucket copro-pilot-documents /opt/docker/copro-pilot/.env
+
 FAILED_STEP="archive des configs"
 find /opt/docker -mindepth 2 -maxdepth 2 \( -name '.env' -o -name '.env.*' -o -name 'compose.yml' \) \
     -printf '%P\n' 2>/dev/null | sort > "${STAGING}/config-list.txt"
@@ -163,6 +191,7 @@ borg create \
     "${BIRTHDAY_SNAPSHOTS}" \
     "${RACONTINE_UPLOADS}" \
     "${MSGVAULT_PATHS[@]}" \
+    "${S3_MIRROR}" \
     "${DOCS_DIR}"
 log "Archive created."
 

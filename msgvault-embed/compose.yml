@@ -1,0 +1,49 @@
+name: msgvault-embed
+
+services:
+  msgvault-embed:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.8@sha256:8de25e75ce39617f17f2f6c77d60a4f75b65e779ed5005420eb1400072a15c1c
+    container_name: msgvault-embed
+    restart: unless-stopped
+    command:
+      - --model-id=/model
+      - --max-client-batch-size=512
+      - --max-batch-tokens=8192
+      - --payload-limit=50000000
+      - --auto-truncate
+      - --port=8080
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      - TZ=Europe/Paris
+      - RAYON_NUM_THREADS=4
+    volumes:
+      - ./model:/model:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
+    deploy:
+      resources:
+        limits:
+          cpus: "3"
+          memory: 2500M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      msgvault_api:
+
+networks:
+  msgvault_api:
+    external: true
