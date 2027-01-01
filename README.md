@@ -157,6 +157,7 @@ graph LR
 | 🖨️ **Printcast** | Impression à distance | `printcast.example.com` |
 | 🪐 **Orbite** | Carte privée de l'entourage — derrière Tinyauth, déployée au merge | `orbite.example.com` |
 | 📨 **msgvault** | Archive des messages lue par Orbite via un relais ([docs](docs/msgvault.md)) | interne |
+| 🧭 **msgvault-embed** | Vecteurs pour la recherche par le sens de msgvault ([docs](docs/msgvault.md#recherche-par-le-sens)) | interne |
 
 ---
 
