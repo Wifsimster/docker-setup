@@ -47,7 +47,7 @@ sont perdues. C'est le seul maillon que l'automatisation ne peut pas couvrir.
 ```bash
 # Les identifiants du dépôt sont dans /root/.borg-photos.env
 set -a; source /root/.borg-photos.env; set +a
-export BORG_RSH="ssh -i /root/.ssh/hetzner_borg -p 23 -o BatchMode=yes"
+export BORG_RSH="ssh -i /root/.ssh/hetzner_borg -p 23 -o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=10"
 export BORG_REMOTE_PATH=borg-1.2
 
 borg list                          # lister les archives disponibles
@@ -399,7 +399,7 @@ tail -3 /var/log/state-backup.log /var/log/photos-backup.log \
 #    Extraire une archive récente et vérifier le contenu SANS rien écraser :
 mkdir -p /var/tmp/drill && cd /var/tmp/drill
 set -a; source /root/.borg-photos.env; set +a
-export BORG_RSH="ssh -i /root/.ssh/hetzner_borg -p 23 -o BatchMode=yes"
+export BORG_RSH="ssh -i /root/.ssh/hetzner_borg -p 23 -o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=10"
 export BORG_REMOTE_PATH=borg-1.2
 borg extract "::$(borg list --short --glob-archives 'data-*' | tail -1)" \
      var/tmp/state-backup-staging

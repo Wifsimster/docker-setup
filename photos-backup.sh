@@ -47,7 +47,7 @@ source "${ENV_FILE}"
 : "${BORG_REPO:?BORG_REPO not set in ${ENV_FILE}}"
 : "${BORG_PASSPHRASE:?BORG_PASSPHRASE not set in ${ENV_FILE}}"
 export BORG_REPO BORG_PASSPHRASE
-export BORG_RSH="${BORG_RSH:-ssh -i /root/.ssh/hetzner_borg -p 23 -o BatchMode=yes}"
+export BORG_RSH="${BORG_RSH:-ssh -i /root/.ssh/hetzner_borg -p 23 -o BatchMode=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=10}"
 export BORG_REMOTE_PATH="${BORG_REMOTE_PATH:-borg-1.2}"
 RATE_LIMIT_KIBS="${RATE_LIMIT_KIBS:-0}"
 
