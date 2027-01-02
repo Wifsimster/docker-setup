@@ -67,7 +67,15 @@ for label, rows, tag, ok, max_h in jobs:
 # borg-check is monthly: only its latest verdict matters.
 c = last(state, "borg-check", lambda m: "PASSED" in m or "FAILED" in m)
 if c and "FAILED" in c[2]:
-    red.append(f"**Borg check** : ÉCHEC le {fmt(c)}")
+    if "(damage)" in c[2]:
+        verdict = "DÉPÔT ENDOMMAGÉ"
+    elif "(connection)" in c[2]:
+        verdict = "connexion coupée, à relancer"
+    elif "(incomplete)" in c[2]:
+        verdict = "non terminé, à relancer"
+    else:
+        verdict = "ÉCHEC"
+    red.append(f"**Borg check** : {verdict} le {fmt(c)}")
 elif c:
     summary.append(f"Borg check : OK {fmt(c)}")
 
